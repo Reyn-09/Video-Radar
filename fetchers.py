@@ -15,8 +15,6 @@ REDDIT_HEADERS = {
 
 VIDEO_DOMAINS = (
     "v.redd.it",
-    "youtube.com",
-    "youtu.be",
     "tiktok.com",
     "instagram.com",
     "facebook.com",
@@ -112,7 +110,9 @@ def fetch_ytdlp_source(
         return []
 
     url = source_cfg["url"]
-    platform = source_cfg["platform"]
+    platform = source_cfg["platform"].lower()
+    if platform == "youtube" or "youtube.com" in url or "youtu.be" in url:
+        return []
     handle = source_cfg["handle"]
     now = time.time()
 

@@ -1,4 +1,4 @@
-# Switchable multi-niche presets calibrated from the 5-channel YouTube Shorts audit
+# Switchable multi-niche presets (Off-YouTube ONLY: Reddit, TikTok, Instagram, Facebook)
 defaults:
   min_score: 42
   max_age_hours: 168   # 7 days
@@ -41,9 +41,6 @@ presets:
       - nextfuckinglevel
       - BeAmazed
     ytdlp_sources:
-      - platform: youtube
-        handle: "@peakzmotivation"
-        url: "https://www.youtube.com/@peakzmotivation/shorts"
       - platform: tiktok
         handle: "@swholeanimal"
         url: "https://www.tiktok.com/@swholeanimal"
@@ -80,15 +77,6 @@ presets:
       - natureismetal
       - PublicFreakout
     ytdlp_sources:
-      - platform: youtube
-        handle: "@1DeepOutdoors"
-        url: "https://www.youtube.com/@1DeepOutdoors/shorts"
-      - platform: youtube
-        handle: "@Orange22Fishing"
-        url: "https://www.youtube.com/@Orange22Fishing/shorts"
-      - platform: youtube
-        handle: "@SlackTideKayakFishing"
-        url: "https://www.youtube.com/@SlackTideKayakFishing/shorts"
       - platform: instagram
         handle: "corofishingboys"
         url: "https://www.instagram.com/corofishingboys/reels/"
@@ -98,6 +86,9 @@ presets:
       - platform: instagram
         handle: "justinserville"
         url: "https://www.instagram.com/justinserville/reels/"
+      - platform: instagram
+        handle: "_spidey24"
+        url: "https://www.instagram.com/_spidey24/reels/"
 
   motovlogs:
     label: "Motovlogs, Ring Cams & Street Drama (@voyageash model)"
@@ -127,10 +118,7 @@ presets:
       - IdiotsInCars
       - Dashcam
       - Roadcam
-    ytdlp_sources:
-      - platform: youtube
-        handle: "@rider_zem02"
-        url: "https://www.youtube.com/@rider_zem02/shorts"
+    ytdlp_sources: []
 
   street_comedy:
     label: "Street Comedy, Magic & Family Pranks (@OnCameraMotion model)"
@@ -173,7 +161,7 @@ presets:
       - platform: instagram
         handle: "gala.familyyy"
         url: "https://www.instagram.com/gala.familyyy/reels/"
-      # Example public Facebook Reel/Page slot (works best with cookies.txt):
+      # Example public Facebook Reel/Page slot (works best with COOKIES_TXT):
       # - platform: facebook
       #   handle: "PublicPageName"
       #   url: "https://www.facebook.com/PublicPageName/reels/"
