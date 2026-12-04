@@ -1,9 +1,9 @@
 # Switchable multi-niche presets (Off-YouTube ONLY: Reddit, TikTok, Instagram, Facebook)
 defaults:
-  min_score: 42
-  max_age_hours: 168   # 7 days
+  min_score: 32
+  max_age_hours: 336   # 14 days
   reddit_limit_per_sub: 20
-  ytdlp_items_per_source: 6
+  ytdlp_items_per_source: 8
 
 presets:
   system_hack:
@@ -79,16 +79,16 @@ presets:
     ytdlp_sources:
       - platform: instagram
         handle: "corofishingboys"
-        url: "https://www.instagram.com/corofishingboys/reels/"
+        url: "https://www.instagram.com/corofishingboys/"
       - platform: instagram
         handle: "gavinpeladeau"
-        url: "https://www.instagram.com/gavinpeladeau/reels/"
+        url: "https://www.instagram.com/gavinpeladeau/"
       - platform: instagram
         handle: "justinserville"
-        url: "https://www.instagram.com/justinserville/reels/"
+        url: "https://www.instagram.com/justinserville/"
       - platform: instagram
         handle: "_spidey24"
-        url: "https://www.instagram.com/_spidey24/reels/"
+        url: "https://www.instagram.com/_spidey24/"
 
   motovlogs:
     label: "Motovlogs, Ring Cams & Street Drama (@voyageash model)"
@@ -160,8 +160,4 @@ presets:
         url: "https://www.tiktok.com/@fattiegspizza"
       - platform: instagram
         handle: "gala.familyyy"
-        url: "https://www.instagram.com/gala.familyyy/reels/"
-      # Example public Facebook Reel/Page slot (works best with COOKIES_TXT):
-      # - platform: facebook
-      #   handle: "PublicPageName"
-      #   url: "https://www.facebook.com/PublicPageName/reels/"
+        url: "https://www.instagram.com/gala.familyyy/"
