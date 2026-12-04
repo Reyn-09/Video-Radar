@@ -97,7 +97,13 @@ def send_google_sheets(clips: List[VideoCandidate], webhook_url: str) -> None:
         }
         for c in clips
     ]
-    resp = requests.post(webhook_url, json={"rows": rows}, timeout=30)
+    resp = requests.post(webhook_url, json={"rows": rows}, timeout=30, allow_redirects=True)
+    if resp.status_code == 401:
+        raise RuntimeError(
+            "Google Sheets Webhook returned 401 Unauthorized. "
+            "Open Apps Script -> Deploy -> Manage deployments -> Edit -> set Who has access = Anyone, "
+            "and make sure GSHEET_WEBHOOK_URL ends with /exec (not /dev)."
+        )
     resp.raise_for_status()
     print(f"[gsheets] Appended {len(rows)} rows to Google Sheet.")
 
