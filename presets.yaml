@@ -1,9 +1,12 @@
-# Switchable multi-niche presets (Off-YouTube ONLY: Reddit, TikTok, Instagram, Facebook)
+# v4: Random Explore/Hashtag Discovery (TikTok + Instagram + Reddit) + No-Text Priority
 defaults:
-  min_score: 32
-  max_age_hours: 336   # 14 days
-  reddit_limit_per_sub: 20
-  ytdlp_items_per_source: 8
+  min_score: 30
+  max_age_hours: 336         # 14 days
+  reddit_limit_per_sub: 18
+  items_per_tag: 8
+  random_tags_per_run: 3     # Randomly pick 3 hashtags per niche each run for fresh discovery
+  enable_instagram_explore: true
+  enable_ocr_text_check: true
 
 presets:
   system_hack:
@@ -40,10 +43,19 @@ presets:
       - urbanplanning
       - nextfuckinglevel
       - BeAmazed
-    ytdlp_sources:
-      - platform: tiktok
-        handle: "@swholeanimal"
-        url: "https://www.tiktok.com/@swholeanimal"
+    tiktok_tags:
+      - caughtoncamera
+      - loophole
+      - smartideas
+      - urbanplanning
+      - genius
+      - lifehacks
+      - unexpected
+    instagram_tags:
+      - caughtoncamera
+      - geniusideas
+      - interestingasfuck
+      - engineering
 
   marine_authority:
     label: "Marine, Fishing & Authority Confrontations (@WorldMadness1 model)"
@@ -76,19 +88,20 @@ presets:
       - thalassophobia
       - natureismetal
       - PublicFreakout
-    ytdlp_sources:
-      - platform: instagram
-        handle: "corofishingboys"
-        url: "https://www.instagram.com/corofishingboys/"
-      - platform: instagram
-        handle: "gavinpeladeau"
-        url: "https://www.instagram.com/gavinpeladeau/"
-      - platform: instagram
-        handle: "justinserville"
-        url: "https://www.instagram.com/justinserville/"
-      - platform: instagram
-        handle: "_spidey24"
-        url: "https://www.instagram.com/_spidey24/"
+    tiktok_tags:
+      - fishing
+      - deepseafishing
+      - sharkencounter
+      - orca
+      - kayakfishing
+      - gamewarden
+      - wildlife
+    instagram_tags:
+      - fishinglife
+      - kayakfishing
+      - oceanwildlife
+      - sharkdiving
+      - spearfishing
 
   motovlogs:
     label: "Motovlogs, Ring Cams & Street Drama (@voyageash model)"
@@ -118,7 +131,18 @@ presets:
       - IdiotsInCars
       - Dashcam
       - Roadcam
-    ytdlp_sources: []
+    tiktok_tags:
+      - motovlog
+      - bikerlife
+      - dashcam
+      - ringcamera
+      - instantkarma
+      - doordash
+    instagram_tags:
+      - motovlog
+      - bikersofinstagram
+      - dashcamvideos
+      - motorcyclelife
 
   street_comedy:
     label: "Street Comedy, Magic & Family Pranks (@OnCameraMotion model)"
@@ -148,16 +172,15 @@ presets:
       - ContagiousLaughter
       - FunnyVideos
       - blackmagicfuckery
-    ytdlp_sources:
-      - platform: tiktok
-        handle: "@natenorell"
-        url: "https://www.tiktok.com/@natenorell"
-      - platform: tiktok
-        handle: "@paulabilly.show"
-        url: "https://www.tiktok.com/@paulabilly.show"
-      - platform: tiktok
-        handle: "@fattiegspizza"
-        url: "https://www.tiktok.com/@fattiegspizza"
-      - platform: instagram
-        handle: "gala.familyyy"
-        url: "https://www.instagram.com/gala.familyyy/"
+    tiktok_tags:
+      - streetmagic
+      - prank
+      - unexpected
+      - funnyvideos
+      - dadjokes
+      - wholesome
+    instagram_tags:
+      - streetmagic
+      - funnyreels
+      - pranks
+      - unexpectedvideos

@@ -90,7 +90,7 @@ def send_google_sheets(clips: List[VideoCandidate], webhook_url: str) -> None:
             "views_or_upvotes": c.views_or_upvotes,
             "comments": c.comments,
             "velocity_per_hr": c.velocity_per_hr,
-            "format": c.recommended_format,
+            "format": f"{c.text_status} | {c.recommended_format}",
             "hook_starter": c.hook_starter,
             "url": c.url,
             "status": "New",
@@ -114,7 +114,7 @@ def write_local_outputs(clips: List[VideoCandidate], data_dir: Path) -> None:
     fieldnames = [
         "viral_score", "niche", "platform", "source_name", "title",
         "duration_sec", "views_or_upvotes", "comments", "velocity_per_hr",
-        "outlier_multiplier", "recommended_format", "hook_starter", "url",
+        "outlier_multiplier", "text_status", "recommended_format", "hook_starter", "url",
     ]
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

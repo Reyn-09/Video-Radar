@@ -1,6 +1,6 @@
 # Viral Shorts Radar (100% Free Cloud-Scheduled Scanner)
 
-Automatically scans **Reddit**, **YouTube Shorts**, **TikTok**, **Instagram Reels**, and **Facebook Reels** every day via **GitHub Actions (free tier)**, scores each clip from **0 to 100** for YouTube Shorts re-edit potential, deduplicates against past runs, and sends the top daily picks to **Google Sheets** and/or **Telegram**.
+Automatically scans **Reddit**, **TikTok**, **Instagram Reels**, and **Facebook Reels** (strictly excludes YouTube) every day via **GitHub Actions (free tier)**, scores each clip from **0 to 100** for YouTube Shorts re-edit potential, deduplicates against past runs, and sends the top daily picks to **Google Sheets** and/or **Telegram**.
 
 ## 5-Minute Cloud Setup (Zero Paid APIs)
 
@@ -17,7 +17,7 @@ Automatically scans **Reddit**, **YouTube Shorts**, **TikTok**, **Instagram Reel
      - `TELEGRAM_BOT_TOKEN`
      - `TELEGRAM_CHAT_ID`
 4. **Optional — Unlock Instagram / Facebook / TikTok if rate-limited:**
-   - Reddit + YouTube work immediately with zero login.
+   - Reddit works immediately with zero login.
    - If GitHub's cloud IP gets rate-limited on Instagram, TikTok, or Facebook Reels, export a Netscape `cookies.txt` from a throwaway/burner browser session and paste its contents into a GitHub Secret named `COOKIES_TXT`.
 5. **Run it:**
    - Go to the **Actions** tab -> **Daily Viral Shorts Radar** -> **Run workflow** -> pick your niche preset (`all`, `system_hack`, `marine_authority`, `motovlogs`, or `street_comedy`).

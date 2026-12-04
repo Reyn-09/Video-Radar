@@ -1,4 +1,4 @@
-"""Main CLI runner for the 100% free Viral Shorts Radar scanner."""
+"""Main CLI runner for v4 Random Discovery + No-Text Priority Viral Shorts Radar."""
 from __future__ import annotations
 
 import argparse
@@ -9,7 +9,13 @@ from typing import Dict, List, Set
 
 import yaml
 
-from fetchers import fetch_reddit_subreddit, fetch_ytdlp_source
+from fetchers import (
+    fetch_instagram_explore,
+    fetch_instagram_tag,
+    fetch_reddit_subreddit,
+    fetch_tiktok_tag,
+    sample_tags,
+)
 from notifiers import send_google_sheets, send_telegram, write_local_outputs
 from scoring import VideoCandidate, score_candidate
 
@@ -27,10 +33,9 @@ def load_seen_ids() -> Set[str]:
         return set()
 
 
-def save_seen_ids(seen: Set[str], max_keep: int = 2000) -> None:
+def save_seen_ids(seen: Set[str], max_keep: int = 2500) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    trimmed = sorted(seen)[-max_keep:]
-    SEEN_PATH.write_text(json.dumps(trimmed, indent=2), encoding="utf-8")
+    SEEN_PATH.write_text(json.dumps(sorted(seen)[-max_keep:], indent=2), encoding="utf-8")
 
 
 def run_scan(
@@ -38,7 +43,6 @@ def run_scan(
     preset_arg: str = "all",
     top_n: int = 15,
     dry_run: bool = False,
-    skip_ytdlp: bool = False,
     cookies_path: str | None = None,
 ) -> List[VideoCandidate]:
     cfg: Dict = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -51,47 +55,63 @@ def run_scan(
             raise ValueError(f"Unknown preset '{k}'. Choose from: {', '.join(presets.keys())}, all")
 
     seen_ids = load_seen_ids()
-    min_score = float(defaults.get("min_score", 42))
-    max_age = float(defaults.get("max_age_hours", 168))
-    reddit_limit = int(defaults.get("reddit_limit_per_sub", 20))
-    ytdlp_limit = int(defaults.get("ytdlp_items_per_source", 6))
+    min_score = float(defaults.get("min_score", 30))
+    max_age = float(defaults.get("max_age_hours", 336))
+    reddit_limit = int(defaults.get("reddit_limit_per_sub", 18))
+    items_per_tag = int(defaults.get("items_per_tag", 8))
+    tags_per_run = int(defaults.get("random_tags_per_run", 3))
+    enable_ig_explore = bool(defaults.get("enable_instagram_explore", True))
+    enable_ocr = bool(defaults.get("enable_ocr_text_check", True))
 
-    all_scored: List[VideoCandidate] = []
-    batch_seen = set()
+    raw_pool: List[tuple[VideoCandidate, Dict]] = []
 
+    # 1. Global Instagram Explore feed (random viral Reels across all creators)
+    if enable_ig_explore:
+        explore_cfg = presets.get("street_comedy", {})
+        for item in fetch_instagram_explore(max_items=15, max_age_hours=max_age, cookies_path=cookies_path):
+            raw_pool.append((item, explore_cfg))
+
+    # 2. Per-niche randomized TikTok tags, Instagram tags, and Reddit subreddits
     for key in selected_keys:
         pcfg = presets[key]
-        print(f"=== Scanning preset: {key} ({pcfg.get('label', '')}) ===")
-        raw_items: List[VideoCandidate] = []
+        print(f"=== Discovering random clips for preset: {key} ===")
 
         for sub in pcfg.get("reddit_subreddits", []):
-            raw_items.extend(fetch_reddit_subreddit(sub, key, limit=reddit_limit, max_age_hours=max_age))
+            for item in fetch_reddit_subreddit(sub, key, limit=reddit_limit, max_age_hours=max_age):
+                raw_pool.append((item, pcfg))
 
-        if not skip_ytdlp:
-            for src in pcfg.get("ytdlp_sources", []):
-                raw_items.extend(
-                    fetch_ytdlp_source(
-                        src,
-                        key,
-                        max_items=ytdlp_limit,
-                        max_age_hours=max_age,
-                        cookies_path=cookies_path,
-                    )
-                )
+        for tag in sample_tags(pcfg.get("tiktok_tags", []), tags_per_run):
+            for item in fetch_tiktok_tag(tag, key, max_items=items_per_tag, max_age_hours=max_age, cookies_path=cookies_path):
+                raw_pool.append((item, pcfg))
 
-        for item in raw_items:
-            if item.video_id in seen_ids or item.video_id in batch_seen:
-                continue
-            scored = score_candidate(item, pcfg)
-            if scored.viral_score >= min_score:
-                batch_seen.add(item.video_id)
-                all_scored.append(scored)
+        for tag in sample_tags(pcfg.get("instagram_tags", []), tags_per_run):
+            for item in fetch_instagram_tag(tag, key, max_items=items_per_tag, max_age_hours=max_age, cookies_path=cookies_path):
+                raw_pool.append((item, pcfg))
 
-    all_scored.sort(key=lambda c: c.viral_score, reverse=True)
-    top_clips = all_scored[:top_n]
+    # First-pass fast score (without OCR) to pick top ~40 candidates, then run OCR on those 40
+    deduped: List[tuple[VideoCandidate, Dict]] = []
+    batch_seen = set()
+    for item, pcfg in raw_pool:
+        if item.video_id in seen_ids or item.video_id in batch_seen:
+            continue
+        batch_seen.add(item.video_id)
+        score_candidate(item, pcfg, run_ocr=False)
+        deduped.append((item, pcfg))
+
+    deduped.sort(key=lambda pair: pair[0].viral_score, reverse=True)
+    shortlist = deduped[: max(top_n * 3, 40)]
+
+    final_scored: List[VideoCandidate] = []
+    for item, pcfg in shortlist:
+        score_candidate(item, pcfg, run_ocr=enable_ocr)
+        if item.viral_score >= min_score:
+            final_scored.append(item)
+
+    final_scored.sort(key=lambda c: c.viral_score, reverse=True)
+    top_clips = final_scored[:top_n]
 
     write_local_outputs(top_clips, DATA_DIR)
-    print(f"Found {len(all_scored)} qualifying new clips; kept top {len(top_clips)}.")
+    print(f"Discovered {len(deduped)} unique clips -> kept top {len(top_clips)} (clean/no-text boosted).")
 
     if not dry_run:
         send_telegram(
@@ -104,18 +124,17 @@ def run_scan(
         seen_ids.update(c.video_id for c in top_clips)
         save_seen_ids(seen_ids)
     else:
-        print("[dry-run] Skipped Telegram/Google Sheets delivery and seen_ids update.")
+        print("[dry-run] Skipped external delivery and seen_ids update.")
 
     return top_clips
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="100% Free Multi-Platform Viral Shorts Radar")
-    parser.add_argument("--preset", default="all", help="Preset name or 'all'")
-    parser.add_argument("--top", type=int, default=15, help="Number of top clips to deliver")
+    parser = argparse.ArgumentParser(description="v4 Random Discovery Viral Shorts Radar")
+    parser.add_argument("--preset", default="all")
+    parser.add_argument("--top", type=int, default=15)
     parser.add_argument("--config", default=str(BASE_DIR / "presets.yaml"))
-    parser.add_argument("--dry-run", action="store_true", help="Score and save CSV/HTML without sending alerts")
-    parser.add_argument("--skip-ytdlp", action="store_true", help="Scan Reddit only")
+    parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--cookies", default=os.getenv("YTDLP_COOKIES_PATH") or None)
     args = parser.parse_args()
 
@@ -124,7 +143,6 @@ def main() -> None:
         preset_arg=args.preset,
         top_n=args.top,
         dry_run=args.dry_run,
-        skip_ytdlp=args.skip_ytdlp,
         cookies_path=args.cookies,
     )
 

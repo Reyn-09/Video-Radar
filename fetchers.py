@@ -1,8 +1,9 @@
-"""100% free off-YouTube fetchers: Reddit (OAuth / JSON / PullPush fallback), Instagram Web API, TikTok/FB via yt-dlp."""
+"""v4 Off-YouTube Discovery Fetchers: TikTok Tag/Explore, Instagram Explore & Tag Reels, Reddit PullPush."""
 from __future__ import annotations
 
 import http.cookiejar
 import os
+import random
 import statistics
 import time
 from typing import Dict, List, Optional
@@ -12,7 +13,7 @@ import requests
 from scoring import VideoCandidate
 
 REDDIT_HEADERS = {
-    "User-Agent": "python:viral-shorts-radar:v3.0 (by /u/viral_radar_script)",
+    "User-Agent": "python:viral-shorts-radar:v4.0 (by /u/viral_radar_script)",
     "Accept": "application/json",
 }
 
@@ -25,44 +26,260 @@ VIDEO_DOMAINS = (
     "streamable.com",
 )
 
-_REDDIT_OAUTH_TOKEN: Optional[str] = None
+
+def _ig_session(cookies_path: Optional[str]) -> requests.Session:
+    session = requests.Session()
+    if cookies_path and os.path.exists(cookies_path):
+        cj = http.cookiejar.MozillaCookieJar()
+        try:
+            cj.load(cookies_path, ignore_discard=True, ignore_expires=True)
+            session.cookies = cj
+        except Exception as exc:
+            print(f"[instagram] Could not load cookies ({exc}).")
+    session.headers.update({
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+        ),
+        "x-ig-app-id": "936619743392459",
+        "Accept": "*/*",
+        "Referer": "https://www.instagram.com/explore/",
+    })
+    return session
 
 
-def _get_reddit_oauth_token() -> Optional[str]:
-    """Optional 100% free Reddit OAuth token if REDDIT_CLIENT_ID & REDDIT_CLIENT_SECRET are set."""
-    global _REDDIT_OAUTH_TOKEN
-    if _REDDIT_OAUTH_TOKEN is not None:
-        return _REDDIT_OAUTH_TOKEN or None
-
-    cid = os.getenv("REDDIT_CLIENT_ID", "").strip()
-    csec = os.getenv("REDDIT_CLIENT_SECRET", "").strip()
-    if not cid or not csec:
-        _REDDIT_OAUTH_TOKEN = ""
-        return None
+def fetch_instagram_explore(
+    max_items: int = 15,
+    max_age_hours: float = 336.0,
+    cookies_path: Optional[str] = None,
+) -> List[VideoCandidate]:
+    """Scan Instagram's Explore feed (discover/topical_explore) for random trending Reels."""
+    session = _ig_session(cookies_path)
+    url = "https://www.instagram.com/api/v1/discover/topical_explore/?is_prefetch=false&omit_cover_media=false"
     try:
-        resp = requests.post(
-            "https://www.reddit.com/api/v1/access_token",
-            auth=(cid, csec),
-            data={"grant_type": "client_credentials"},
-            headers={"User-Agent": REDDIT_HEADERS["User-Agent"]},
-            timeout=15,
-        )
+        resp = session.get(url, timeout=20)
+        if resp.status_code in (401, 403, 429):
+            print(f"[ig-explore] {resp.status_code} (login/cookies required for Explore).")
+            return []
         resp.raise_for_status()
-        _REDDIT_OAUTH_TOKEN = resp.json().get("access_token", "")
-        print("[reddit] Authenticated via free Reddit OAuth.")
+        data = resp.json()
     except Exception as exc:
-        print(f"[reddit] OAuth failed ({exc}); falling back to public mirrors.")
-        _REDDIT_OAUTH_TOKEN = ""
-    return _REDDIT_OAUTH_TOKEN or None
+        print(f"[ig-explore] Error: {exc}")
+        return []
+
+    now = time.time()
+    results: List[VideoCandidate] = []
+    seen = set()
+
+    for section in data.get("sectional_items", []):
+        lc = section.get("layout_content") or {}
+        medias = list(lc.get("medias") or [])
+        for fill in (lc.get("fill_items") or []):
+            medias.append(fill)
+        one_by_two = lc.get("one_by_two_item") or {}
+        if "clips" in one_by_two:
+            for item in (one_by_two["clips"].get("items") or []):
+                medias.append(item)
+
+        for wrapper in medias:
+            m = wrapper.get("media") if isinstance(wrapper, dict) else None
+            if not isinstance(m, dict):
+                continue
+            if m.get("media_type") != 2:  # 2 = Video / Reel
+                continue
+            code = m.get("code")
+            if not code or code in seen:
+                continue
+            ts = float(m.get("taken_at") or now)
+            age_hours = max(0.5, (now - ts) / 3600.0)
+            if age_hours > max_age_hours:
+                continue
+
+            seen.add(code)
+            caption = ((m.get("caption") or {}).get("text") or "").strip()
+            title = caption.splitlines()[0][:110] if caption else f"Explore Reel ({code})"
+            user = (m.get("user") or {}).get("username") or "explore"
+            views = int(m.get("play_count") or m.get("view_count") or m.get("like_count") or 0)
+            comments = int(m.get("comment_count") or 0)
+            dur = float(m["video_duration"]) if m.get("video_duration") else None
+            thumbs = ((m.get("image_versions2") or {}).get("candidates") or [])
+            thumb_url = thumbs[0].get("url", "") if thumbs else ""
+
+            results.append(
+                VideoCandidate(
+                    video_id=f"ig_{code}",
+                    platform="instagram",
+                    niche="explore",
+                    source_name=f"IG/Explore (@{user})",
+                    title=title,
+                    url=f"https://www.instagram.com/reel/{code}/",
+                    media_url=f"https://www.instagram.com/reel/{code}/",
+                    thumbnail_url=thumb_url,
+                    duration_sec=dur,
+                    views_or_upvotes=views,
+                    comments=comments,
+                    age_hours=round(age_hours, 2),
+                )
+            )
+            if len(results) >= max_items:
+                break
+        if len(results) >= max_items:
+            break
+
+    print(f"[ig-explore] Found {len(results)} random Explore reels.")
+    return results
 
 
-def _fetch_reddit_pullpush(
+def fetch_instagram_tag(
+    tag: str,
+    niche: str,
+    max_items: int = 8,
+    max_age_hours: float = 336.0,
+    cookies_path: Optional[str] = None,
+) -> List[VideoCandidate]:
+    """Scan random Instagram hashtag discovery feed for trending Reels."""
+    clean_tag = tag.lstrip("#").strip()
+    session = _ig_session(cookies_path)
+    url = f"https://www.instagram.com/api/v1/tags/web_info/?tag_name={clean_tag}"
+    try:
+        resp = session.get(url, timeout=20)
+        if resp.status_code in (401, 403, 429):
+            print(f"[ig-tag] {resp.status_code} on #{clean_tag}.")
+            return []
+        resp.raise_for_status()
+        sections = (resp.json().get("data") or {}).get("top", {}).get("sections") or []
+    except Exception as exc:
+        print(f"[ig-tag] Error on #{clean_tag}: {exc}")
+        return []
+
+    now = time.time()
+    results: List[VideoCandidate] = []
+    for sec in sections:
+        for wrapper in ((sec.get("layout_content") or {}).get("medias") or []):
+            m = wrapper.get("media") if isinstance(wrapper, dict) else None
+            if not isinstance(m, dict) or m.get("media_type") != 2:
+                continue
+            code = m.get("code")
+            if not code:
+                continue
+            ts = float(m.get("taken_at") or now)
+            age_hours = max(0.5, (now - ts) / 3600.0)
+            if age_hours > max_age_hours:
+                continue
+            caption = ((m.get("caption") or {}).get("text") or "").strip()
+            title = caption.splitlines()[0][:110] if caption else f"#{clean_tag} reel"
+            views = int(m.get("play_count") or m.get("view_count") or m.get("like_count") or 0)
+            comments = int(m.get("comment_count") or 0)
+            dur = float(m["video_duration"]) if m.get("video_duration") else None
+            thumbs = ((m.get("image_versions2") or {}).get("candidates") or [])
+            thumb_url = thumbs[0].get("url", "") if thumbs else ""
+
+            results.append(
+                VideoCandidate(
+                    video_id=f"ig_{code}",
+                    platform="instagram",
+                    niche=niche,
+                    source_name=f"IG/#{clean_tag}",
+                    title=title,
+                    url=f"https://www.instagram.com/reel/{code}/",
+                    media_url=f"https://www.instagram.com/reel/{code}/",
+                    thumbnail_url=thumb_url,
+                    duration_sec=dur,
+                    views_or_upvotes=views,
+                    comments=comments,
+                    age_hours=round(age_hours, 2),
+                )
+            )
+            if len(results) >= max_items:
+                break
+        if len(results) >= max_items:
+            break
+    print(f"[ig-tag] #{clean_tag}: found {len(results)} reels.")
+    return results
+
+
+def fetch_tiktok_tag(
+    tag: str,
+    niche: str,
+    max_items: int = 8,
+    max_age_hours: float = 336.0,
+    cookies_path: Optional[str] = None,
+) -> List[VideoCandidate]:
+    """Scan TikTok hashtag discovery feed (random creators, not fixed channels) via yt-dlp."""
+    try:
+        import yt_dlp
+    except ImportError:
+        return []
+
+    clean_tag = tag.lstrip("#").strip()
+    url = f"https://www.tiktok.com/tag/{clean_tag}"
+    ydl_opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "ignoreerrors": True,
+        "extract_flat": "in_playlist",
+        "playlistend": max_items,
+        "socket_timeout": 20,
+    }
+    if cookies_path:
+        ydl_opts["cookiefile"] = cookies_path
+
+    try:
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        print(f"[tiktok-tag] Could not fetch #{clean_tag}: {exc}")
+        return []
+
+    entries = [e for e in ((info or {}).get("entries") or []) if isinstance(e, dict)]
+    if not entries:
+        print(f"[tiktok-tag] #{clean_tag}: 0 entries returned.")
+        return []
+
+    now = time.time()
+    view_samples = [int(e.get("view_count") or 0) for e in entries if e.get("view_count")]
+    med = statistics.median(view_samples) if len(view_samples) >= 3 else None
+
+    results: List[VideoCandidate] = []
+    for e in entries:
+        vid_id = e.get("id")
+        if not vid_id:
+            continue
+        ts = e.get("timestamp")
+        age_hours = max(0.5, (now - float(ts)) / 3600.0) if ts else 36.0
+        if age_hours > max_age_hours:
+            continue
+        webpage_url = str(e.get("webpage_url") or e.get("url") or url)
+        thumbs = e.get("thumbnails") or []
+        thumb_url = str(e.get("thumbnail") or (thumbs[-1].get("url", "") if thumbs else ""))
+        results.append(
+            VideoCandidate(
+                video_id=f"tiktok_{vid_id}",
+                platform="tiktok",
+                niche=niche,
+                source_name=f"TT/#{clean_tag}",
+                title=e.get("title") or f"TikTok #{clean_tag}",
+                url=webpage_url,
+                media_url=webpage_url,
+                thumbnail_url=thumb_url,
+                duration_sec=float(e["duration"]) if e.get("duration") else None,
+                views_or_upvotes=int(e.get("view_count") or e.get("like_count") or 0),
+                comments=int(e.get("comment_count") or 0),
+                age_hours=round(age_hours, 2),
+                creator_median=med,
+            )
+        )
+    print(f"[tiktok-tag] #{clean_tag}: found {len(results)} clips.")
+    return results
+
+
+def fetch_reddit_subreddit(
     subreddit: str,
     niche: str,
-    limit: int = 20,
+    limit: int = 18,
     max_age_hours: float = 336.0,
 ) -> List[VideoCandidate]:
-    """Zero-key public PullPush Reddit mirror (works from GitHub Actions IPs when Reddit returns 403)."""
+    """Scan random viral Reddit video posts via PullPush public mirror (works on GitHub Actions IPs)."""
     now = time.time()
     after_ts = int(now - max_age_hours * 3600)
     url = "https://api.pullpush.io/reddit/search/submission/"
@@ -78,7 +295,7 @@ def _fetch_reddit_pullpush(
         resp.raise_for_status()
         items = resp.json().get("data", [])
     except Exception as exc:
-        print(f"[pullpush] Failed on r/{subreddit}: {exc}")
+        print(f"[reddit-pullpush] Failed on r/{subreddit}: {exc}")
         return []
 
     results: List[VideoCandidate] = []
@@ -105,6 +322,9 @@ def _fetch_reddit_pullpush(
             duration = reddit_video.get("duration")
             media_url = reddit_video.get("fallback_url") or media_url
 
+        thumb = str(d.get("thumbnail") or "")
+        if not thumb.startswith("http"):
+            thumb = ""
         permalink = d.get("permalink") or f"/r/{subreddit}/comments/{post_id}/"
         results.append(
             VideoCandidate(
@@ -115,6 +335,7 @@ def _fetch_reddit_pullpush(
                 title=d.get("title") or "(Untitled)",
                 url=f"https://www.reddit.com{permalink}",
                 media_url=media_url,
+                thumbnail_url=thumb,
                 duration_sec=float(duration) if duration else None,
                 views_or_upvotes=int(d.get("score") or d.get("ups") or 0),
                 comments=int(d.get("num_comments") or 0),
@@ -122,275 +343,13 @@ def _fetch_reddit_pullpush(
                 age_hours=round(age_hours, 2),
             )
         )
-    print(f"[pullpush] r/{subreddit}: found {len(results)} video posts.")
+    print(f"[reddit] r/{subreddit}: found {len(results)} video posts.")
+    time.sleep(0.5)
     return results
 
 
-def fetch_reddit_subreddit(
-    subreddit: str,
-    niche: str,
-    limit: int = 20,
-    max_age_hours: float = 336.0,
-) -> List[VideoCandidate]:
-    """Fetch video posts from Reddit via OAuth (if set), direct JSON, or PullPush fallback."""
-    candidates: List[VideoCandidate] = []
-    seen_local = set()
-    now = time.time()
-
-    token = _get_reddit_oauth_token()
-    base_host = "https://oauth.reddit.com" if token else "https://old.reddit.com"
-    headers = dict(REDDIT_HEADERS)
-    if token:
-        headers["Authorization"] = f"bearer {token}"
-
-    blocked = False
-    for sort in ("hot", "rising"):
-        url = f"{base_host}/r/{subreddit}/{sort}.json?limit={limit}"
-        try:
-            resp = requests.get(url, headers=headers, timeout=15)
-            if resp.status_code in (403, 429):
-                blocked = True
-                break
-            resp.raise_for_status()
-            children = resp.json().get("data", {}).get("children", [])
-        except Exception as exc:
-            print(f"[reddit] Error fetching r/{subreddit}/{sort}: {exc}")
-            blocked = True
-            break
-
-        for child in children:
-            d = child.get("data", {})
-            post_id = d.get("id")
-            if not post_id or post_id in seen_local or d.get("stickied"):
-                continue
-
-            is_vid = bool(d.get("is_video"))
-            domain = (d.get("domain") or "").lower()
-            post_url = str(d.get("url_overridden_by_dest") or d.get("url") or "")
-            if "youtube.com" in domain or "youtu.be" in domain or "youtube.com" in post_url or "youtu.be" in post_url:
-                continue
-            if not is_vid and not any(vd in domain for vd in VIDEO_DOMAINS):
-                continue
-
-            created = float(d.get("created_utc") or now)
-            age_hours = max(0.5, (now - created) / 3600.0)
-            if age_hours > max_age_hours:
-                continue
-
-            duration = None
-            media_url = post_url
-            reddit_video = (d.get("secure_media") or {}).get("reddit_video") or (
-                (d.get("media") or {}).get("reddit_video")
-            )
-            if isinstance(reddit_video, dict):
-                duration = reddit_video.get("duration")
-                media_url = reddit_video.get("fallback_url") or media_url
-
-            seen_local.add(post_id)
-            candidates.append(
-                VideoCandidate(
-                    video_id=f"reddit_{post_id}",
-                    platform="reddit",
-                    niche=niche,
-                    source_name=f"r/{subreddit}",
-                    title=d.get("title") or "(Untitled)",
-                    url=f"https://www.reddit.com{d.get('permalink', '')}",
-                    media_url=media_url,
-                    duration_sec=float(duration) if duration else None,
-                    views_or_upvotes=int(d.get("ups") or 0),
-                    comments=int(d.get("num_comments") or 0),
-                    upvote_ratio=float(d.get("upvote_ratio") or 0.85),
-                    age_hours=round(age_hours, 2),
-                )
-            )
-        time.sleep(0.8)
-
-    if blocked and not candidates:
-        print(f"[reddit] Direct JSON blocked on r/{subreddit}; using PullPush mirror...")
-        candidates = _fetch_reddit_pullpush(subreddit, niche, limit=limit, max_age_hours=max_age_hours)
-        time.sleep(0.6)
-
-    return candidates
-
-
-def fetch_instagram_profile(
-    handle: str,
-    niche: str,
-    max_items: int = 8,
-    max_age_hours: float = 336.0,
-    cookies_path: Optional[str] = None,
-) -> List[VideoCandidate]:
-    """Fetch recent video/Reel posts from a public Instagram profile using web_profile_info API + optional cookies."""
-    username = handle.lstrip("@").strip("/")
-    session = requests.Session()
-    if cookies_path and os.path.exists(cookies_path):
-        cj = http.cookiejar.MozillaCookieJar()
-        try:
-            cj.load(cookies_path, ignore_discard=True, ignore_expires=True)
-            session.cookies = cj
-        except Exception as exc:
-            print(f"[instagram] Could not parse cookies file ({exc}); trying without cookies.")
-
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-        ),
-        "x-ig-app-id": "936619743392459",
-        "Accept": "*/*",
-        "Referer": f"https://www.instagram.com/{username}/",
-    }
-    url = f"https://www.instagram.com/api/v1/users/web_profile_info/?username={username}"
-    try:
-        resp = session.get(url, headers=headers, timeout=20)
-        if resp.status_code in (401, 403, 429):
-            print(f"[instagram] {resp.status_code} on @{username} (session/IP limited).")
-            return []
-        resp.raise_for_status()
-        user_data = resp.json().get("data", {}).get("user") or {}
-    except Exception as exc:
-        print(f"[instagram] Error fetching @{username}: {exc}")
-        return []
-
-    edges = (user_data.get("edge_owner_to_timeline_media") or {}).get("edges") or []
-    videos = [e.get("node", {}) for e in edges if e.get("node", {}).get("is_video")][:max_items]
-    if not videos:
-        print(f"[instagram] @{username}: 0 recent videos found.")
-        return []
-
-    now = time.time()
-    view_samples = [
-        int(n.get("video_view_count") or n.get("video_play_count") or 0)
-        for n in videos
-        if (n.get("video_view_count") or n.get("video_play_count"))
-    ]
-    creator_median = statistics.median(view_samples) if len(view_samples) >= 3 else None
-
-    results: List[VideoCandidate] = []
-    for n in videos:
-        shortcode = n.get("shortcode")
-        if not shortcode:
-            continue
-        ts = float(n.get("taken_at_timestamp") or now)
-        age_hours = max(0.5, (now - ts) / 3600.0)
-        if age_hours > max_age_hours:
-            continue
-
-        cap_edges = (n.get("edge_media_to_caption") or {}).get("edges") or []
-        caption = cap_edges[0]["node"]["text"] if cap_edges else f"@{username} reel"
-        title = caption.splitlines()[0][:110].strip() or f"@{username} reel"
-        views = int(n.get("video_play_count") or n.get("video_view_count") or (n.get("edge_liked_by") or {}).get("count") or 0)
-        comments = int((n.get("edge_media_to_comment") or {}).get("count") or 0)
-        reel_url = f"https://www.instagram.com/reel/{shortcode}/"
-
-        results.append(
-            VideoCandidate(
-                video_id=f"instagram_{shortcode}",
-                platform="instagram",
-                niche=niche,
-                source_name=f"IG/{username}",
-                title=title,
-                url=reel_url,
-                media_url=reel_url,
-                duration_sec=float(n["video_duration"]) if n.get("video_duration") else None,
-                views_or_upvotes=views,
-                comments=comments,
-                age_hours=round(age_hours, 2),
-                creator_median=creator_median,
-            )
-        )
-    print(f"[instagram] @{username}: found {len(results)} recent reels.")
-    return results
-
-
-def fetch_ytdlp_source(
-    source_cfg: Dict,
-    niche: str,
-    max_items: int = 8,
-    max_age_hours: float = 336.0,
-    cookies_path: Optional[str] = None,
-) -> List[VideoCandidate]:
-    """Dispatch Instagram to web API and TikTok/Facebook to yt-dlp (strictly excludes YouTube)."""
-    url = source_cfg["url"]
-    platform = source_cfg["platform"].lower()
-    if platform == "youtube" or "youtube.com" in url or "youtu.be" in url:
-        return []
-
-    handle = source_cfg["handle"]
-    if platform == "instagram":
-        return fetch_instagram_profile(
-            handle=handle,
-            niche=niche,
-            max_items=max_items,
-            max_age_hours=max_age_hours,
-            cookies_path=cookies_path,
-        )
-
-    try:
-        import yt_dlp
-    except ImportError:
-        print("[yt-dlp] yt-dlp is not installed; skipping non-Reddit sources.")
-        return []
-
-    now = time.time()
-    ydl_opts = {
-        "quiet": True,
-        "no_warnings": True,
-        "ignoreerrors": True,
-        "extract_flat": "in_playlist",
-        "playlistend": max_items,
-        "socket_timeout": 20,
-    }
-    if cookies_path:
-        ydl_opts["cookiefile"] = cookies_path
-
-    try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info = ydl.extract_info(url, download=False)
-    except Exception as exc:
-        print(f"[{platform}] Could not fetch {handle} ({exc}).")
-        return []
-
-    if not info:
-        return []
-
-    entries = [e for e in (info.get("entries") or []) if isinstance(e, dict)]
-    if not entries:
-        print(f"[{platform}] {handle}: 0 entries returned.")
-        return []
-
-    view_samples = [int(e.get("view_count") or 0) for e in entries if e.get("view_count")]
-    creator_median = statistics.median(view_samples) if len(view_samples) >= 3 else None
-
-    candidates: List[VideoCandidate] = []
-    for e in entries:
-        vid_id = e.get("id")
-        if not vid_id:
-            continue
-        ts = e.get("timestamp")
-        if ts:
-            age_hours = max(0.5, (now - float(ts)) / 3600.0)
-            if age_hours > max_age_hours:
-                continue
-        else:
-            age_hours = 48.0
-
-        webpage_url = str(e.get("webpage_url") or e.get("url") or url)
-        candidates.append(
-            VideoCandidate(
-                video_id=f"{platform}_{vid_id}",
-                platform=platform,
-                niche=niche,
-                source_name=handle,
-                title=e.get("title") or f"{handle} clip",
-                url=webpage_url,
-                media_url=webpage_url,
-                duration_sec=float(e["duration"]) if e.get("duration") else None,
-                views_or_upvotes=int(e.get("view_count") or e.get("like_count") or 0),
-                comments=int(e.get("comment_count") or 0),
-                age_hours=round(age_hours, 2),
-                creator_median=creator_median,
-            )
-        )
-    print(f"[{platform}] {handle}: found {len(candidates)} recent clips.")
-    return candidates
+def sample_tags(tags: List[str], count: int) -> List[str]:
+    """Randomly sample tags each run so discovery stays fresh and varied."""
+    if len(tags) <= count:
+        return list(tags)
+    return random.sample(tags, count)
