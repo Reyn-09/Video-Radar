@@ -1,0 +1,179 @@
+# Switchable multi-niche presets calibrated from the 5-channel YouTube Shorts audit
+defaults:
+  min_score: 42
+  max_age_hours: 168   # 7 days
+  reddit_limit_per_sub: 20
+  ytdlp_items_per_source: 6
+
+presets:
+  system_hack:
+    label: "System-Hack & Untold Stories (@peakzmotivation model)"
+    recommended_format: "55s Narrated Explainer (155-175 WPM)"
+    target_duration_sec: [25, 120]
+    triggers:
+      - banned
+      - ban
+      - outsmart
+      - loophole
+      - hack
+      - secret
+      - millions
+      - billions
+      - illegal
+      - scam
+      - caught
+      - genius
+      - hostile
+      - architecture
+      - subway
+      - fare
+      - school
+      - phone
+      - bankrupt
+      - mistake
+      - rule
+      - clever
+      - trick
+    reddit_subreddits:
+      - mildlyinfuriating
+      - Damnthatsinteresting
+      - urbanplanning
+      - nextfuckinglevel
+      - BeAmazed
+    ytdlp_sources:
+      - platform: youtube
+        handle: "@peakzmotivation"
+        url: "https://www.youtube.com/@peakzmotivation/shorts"
+      - platform: tiktok
+        handle: "@swholeanimal"
+        url: "https://www.tiktok.com/@swholeanimal"
+
+  marine_authority:
+    label: "Marine, Fishing & Authority Confrontations (@WorldMadness1 model)"
+    recommended_format: "20-28s Voiceover-Hook Clip"
+    target_duration_sec: [12, 35]
+    triggers:
+      - shark
+      - orca
+      - whale
+      - beluga
+      - dolphin
+      - seal
+      - monster
+      - catch
+      - fish
+      - fisherman
+      - warden
+      - warship
+      - cop
+      - police
+      - karen
+      - rescue
+      - stranded
+      - emergency
+      - landing
+      - boat
+      - kayak
+    reddit_subreddits:
+      - Fishing
+      - thalassophobia
+      - natureismetal
+      - PublicFreakout
+    ytdlp_sources:
+      - platform: youtube
+        handle: "@1DeepOutdoors"
+        url: "https://www.youtube.com/@1DeepOutdoors/shorts"
+      - platform: youtube
+        handle: "@Orange22Fishing"
+        url: "https://www.youtube.com/@Orange22Fishing/shorts"
+      - platform: youtube
+        handle: "@SlackTideKayakFishing"
+        url: "https://www.youtube.com/@SlackTideKayakFishing/shorts"
+      - platform: instagram
+        handle: "corofishingboys"
+        url: "https://www.instagram.com/corofishingboys/reels/"
+      - platform: instagram
+        handle: "gavinpeladeau"
+        url: "https://www.instagram.com/gavinpeladeau/reels/"
+      - platform: instagram
+        handle: "justinserville"
+        url: "https://www.instagram.com/justinserville/reels/"
+
+  motovlogs:
+    label: "Motovlogs, Ring Cams & Street Drama (@voyageash model)"
+    recommended_format: "25-38s Voiceover-Hook Clip"
+    target_duration_sec: [15, 48]
+    triggers:
+      - biker
+      - rider
+      - motorcycle
+      - highway
+      - cop
+      - karen
+      - rescue
+      - dog
+      - doordash
+      - uber
+      - delivery
+      - stunt
+      - instant karma
+      - regret
+      - neighbor
+      - porch
+      - dashcam
+      - caught
+    reddit_subreddits:
+      - motorcycles
+      - IdiotsInCars
+      - Dashcam
+      - Roadcam
+    ytdlp_sources:
+      - platform: youtube
+        handle: "@rider_zem02"
+        url: "https://www.youtube.com/@rider_zem02/shorts"
+
+  street_comedy:
+    label: "Street Comedy, Magic & Family Pranks (@OnCameraMotion model)"
+    recommended_format: "15-25s Punchline Loop + Voiceover Intro"
+    target_duration_sec: [10, 30]
+    triggers:
+      - magic
+      - magician
+      - prank
+      - dad
+      - son
+      - wife
+      - husband
+      - grandma
+      - cashier
+      - outsmarted
+      - calm
+      - genius
+      - trick
+      - reaction
+      - funny
+      - kids
+      - couple
+      - scam
+    reddit_subreddits:
+      - Unexpected
+      - ContagiousLaughter
+      - FunnyVideos
+      - blackmagicfuckery
+    ytdlp_sources:
+      - platform: tiktok
+        handle: "@natenorell"
+        url: "https://www.tiktok.com/@natenorell"
+      - platform: tiktok
+        handle: "@paulabilly.show"
+        url: "https://www.tiktok.com/@paulabilly.show"
+      - platform: tiktok
+        handle: "@fattiegspizza"
+        url: "https://www.tiktok.com/@fattiegspizza"
+      - platform: instagram
+        handle: "gala.familyyy"
+        url: "https://www.instagram.com/gala.familyyy/reels/"
+      # Example public Facebook Reel/Page slot (works best with cookies.txt):
+      # - platform: facebook
+      #   handle: "PublicPageName"
+      #   url: "https://www.facebook.com/PublicPageName/reels/"
